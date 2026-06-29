@@ -1,0 +1,15 @@
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/CMakeFiles/appmodules.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/CMakeFiles/rebuild_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnasyncstorage_autolinked_build/CMakeFiles/react_codegen_rnasyncstorage.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnasyncstorage_autolinked_build/CMakeFiles/edit_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnasyncstorage_autolinked_build/CMakeFiles/rebuild_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/RNLlamaSpec_autolinked_build/CMakeFiles/react_codegen_RNLlamaSpec.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/RNLlamaSpec_autolinked_build/CMakeFiles/edit_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/RNLlamaSpec_autolinked_build/CMakeFiles/rebuild_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/safeareacontext_autolinked_build/CMakeFiles/react_codegen_safeareacontext.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/safeareacontext_autolinked_build/CMakeFiles/edit_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/safeareacontext_autolinked_build/CMakeFiles/rebuild_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnscreens_autolinked_build/CMakeFiles/react_codegen_rnscreens.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnscreens_autolinked_build/CMakeFiles/edit_cache.dir
+C:/Proyectos/felipe/vrubi-final/android/app/.cxx/RelWithDebInfo/36304t2v/arm64-v8a/rnscreens_autolinked_build/CMakeFiles/rebuild_cache.dir

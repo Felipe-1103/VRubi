@@ -25,8 +25,9 @@ El proyecto había sido actualizado a React Native `0.76.5`, pero los archivos d
     *   Se eliminó el plugin obsoleto `com.facebook.react.rootproject` que ya no es compatible.
     *   Se agregó la dependencia vital `classpath("com.facebook.react:react-native-gradle-plugin")` para que el compilador logre identificar el entorno de React.
 
-## 4. Limitaciones Actuales
-*   **Versión del SDK (`compileSdkVersion`):** El entorno actual (SDK 35) tiene algunos conflictos de compatibilidad con ciertas bibliotecas (como `react-native-screens`). Es posible que para finalizar el build al 100% se requiera ajustar el SDK de compilación a `34` o resolver las advertencias específicas de los módulos, pero las bases estructurales de la app (React Native y dependencias de NPM) ya fueron reparadas.
+## 4. Corrección de Estilos en Android (`styles.xml`)
+*   **Fallo:** El proceso final de empaquetado del APK fallaba con el error `style attribute 'android:attr/editTextBackgroundMode' not found`. Inicialmente parecía un conflicto de versiones de `react-native-screens`.
+*   **Solución:** Tras revisar el código, se encontró que había un error de escritura (typo) en el archivo `android/app/src/main/res/values/styles.xml`. Tenía escrito `android:editTextBackgroundMode`, una propiedad que no existe en el Android SDK 35 moderno. Se cambió correctamente a `android:editTextBackground`, lo que permitió que la aplicación por fin lograra compilar sin requerir bajar las versiones (downgrade) de las librerías.
 *   **iOS:** El proyecto no cuenta con la carpeta `ios/`, por lo que su compilación es exclusiva para Android hasta que se decida inicializar el ecosistema de Apple.
 
 ---
