@@ -1,11 +1,6 @@
 const {getDefaultConfig, mergeConfig} = require('@react-native/metro-config');
 
 const defaultConfig = getDefaultConfig(__dirname);
+defaultConfig.resolver.assetExts.push('gguf', 'bin');
 
-const config = {
-  resolver: {
-    assetExts: [...defaultConfig.resolver.assetExts, 'gguf', 'bin'],
-  },
-};
-
-module.exports = mergeConfig(defaultConfig, config);
+module.exports = defaultConfig;
