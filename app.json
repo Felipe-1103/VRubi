@@ -1,0 +1,9 @@
+{
+  "name": "vrubi",
+  "displayName": "Vrubi",
+  "extra": {
+    "eas": {
+      "projectId": "f429602b-60e1-49ff-98d1-8d69902040d7"
+    }
+  }
+}
