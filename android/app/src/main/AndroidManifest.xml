@@ -17,7 +17,10 @@
         android:theme="@style/AppTheme"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
+        android:extractNativeLibs="true"
         android:largeHeap="true">
+
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
         <activity
             android:name=".MainActivity"

@@ -45,12 +45,8 @@ android {
         }
     }
 
-    // llama.rn necesita estas ABIs para ARM
-    packagingOptions {
-        jniLibs {
-            useLegacyPackaging true
-        }
-    }
+    // llama.rn ABIs para ARM
+    // packagingOptions { jniLibs { useLegacyPackaging true } } // Removed because it breaks RN 0.76
 }
 
 dependencies {
