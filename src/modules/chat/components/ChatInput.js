@@ -1,6 +1,6 @@
-import React, {useState, useEffect} from 'react';
-import {View, Text, StyleSheet, TextInput, TouchableOpacity, Keyboard, Platform} from 'react-native';
-import {colors, fonts, radius} from '../../../theme';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, Keyboard, Platform } from 'react-native';
+import { colors, fonts, radius } from '../../../theme';
 
 export default function ChatInput({
   input,
@@ -31,10 +31,10 @@ export default function ChatInput({
     };
   }, []);
 
-  const bottomPadding = keyboardVisible ? 15 : Math.max(insets.bottom, 12);
+  const bottomPadding = keyboardVisible ? 50 : Math.max(insets.bottom, 10);
 
   return (
-    <View style={[styles.inputWrap, {paddingBottom: bottomPadding}]}>
+    <View style={[styles.inputWrap, { paddingBottom: bottomPadding }]}>
       {/* Menú Emergente Hacia Arriba (Pop-up Menu) */}
       {showMenu && (
         <View style={styles.popUpMenu}>
@@ -45,7 +45,7 @@ export default function ChatInput({
               setShowMenu(false);
             }}>
             <Text style={styles.menuItemIcon}>🌐</Text>
-            <View style={{flex: 1}}>
+            <View style={{ flex: 1 }}>
               <Text style={styles.menuItemTitle}>Búsqueda en la Web</Text>
               <Text style={styles.menuItemSub}>Obtén datos actualizados en tiempo real</Text>
             </View>
@@ -58,15 +58,16 @@ export default function ChatInput({
 
       {/* Indicador de Búsqueda Web Activa */}
       {busquedaWebActiva && (
-        <View style={styles.webActiveTag}>
-          <Text style={styles.webActiveTagText}>🌐 Búsqueda Web Activa</Text>
-          <TouchableOpacity onPress={onToggleBusquedaWeb} style={{paddingLeft: 6}}>
-            <Text style={styles.webActiveClose}>✕</Text>
+        <View style={styles.activeWebTag}>
+          <Text style={styles.activeWebTagIcon}>🌐</Text>
+          <Text style={styles.activeWebTagText}>Búsqueda en la Web activada</Text>
+          <TouchableOpacity onPress={onToggleBusquedaWeb} hitSlop={{ top: 5, bottom: 5, left: 5, right: 5 }}>
+            <Text style={styles.activeWebTagClose}>✕</Text>
           </TouchableOpacity>
         </View>
       )}
 
-      {/* Input Row */}
+      {/* Fila del Input */}
       <View style={styles.inputRow}>
         {/* Botón + de Acciones */}
         <TouchableOpacity
@@ -104,8 +105,6 @@ export default function ChatInput({
           </TouchableOpacity>
         )}
       </View>
-
-      <Text style={styles.disclaimer}>Vrubi corre localmente · Nada sale de tu dispositivo</Text>
     </View>
   );
 }
@@ -168,27 +167,56 @@ const styles = StyleSheet.create({
     color: colors.accent,
     ...fonts.bold,
   },
+  activeWebTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#1E1B4B',
+    borderWidth: 1,
+    borderColor: '#6366F1',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.md,
+    marginBottom: 8,
+    gap: 6,
+  },
+  activeWebTagIcon: {
+    fontSize: 13,
+  },
+  activeWebTagText: {
+    fontSize: 12,
+    color: '#E0E7FF',
+    ...fonts.semibold,
+  },
+  activeWebTagClose: {
+    fontSize: 12,
+    color: '#A5B4FC',
+    ...fonts.bold,
+    paddingLeft: 4,
+  },
   webActiveTag: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: colors.accentGlow,
+    backgroundColor: '#1E1B4B',
     borderWidth: 1,
-    borderColor: colors.accent,
+    borderColor: '#6366F1',
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-    marginBottom: 6,
+    paddingVertical: 5,
+    borderRadius: radius.md,
+    marginBottom: 8,
+    gap: 6,
   },
   webActiveTagText: {
-    fontSize: 11,
-    color: colors.accent,
+    fontSize: 12,
+    color: '#E0E7FF',
     ...fonts.semibold,
   },
   webActiveClose: {
-    fontSize: 11,
-    color: colors.accent,
+    fontSize: 12,
+    color: '#A5B4FC',
     ...fonts.bold,
+    paddingLeft: 4,
   },
   inputRow: {
     flexDirection: 'row',

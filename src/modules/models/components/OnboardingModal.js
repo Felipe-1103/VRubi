@@ -17,6 +17,8 @@ export default function OnboardingModal({
   onContinuar,
   modelDir,
 }) {
+  const hayModelos = Boolean(instalados && instalados.length > 0);
+
   return (
     <Modal
       visible={visible}
@@ -71,7 +73,7 @@ export default function OnboardingModal({
                       style={s.downloadBtnOnboarding}
                       onPress={() => onDescargar(m)}
                       disabled={!!descargandoId}>
-                      <Text style={s.downloadBtnText}>Toca para descargar →</Text>
+                      <Text style={s.downloadBtnText}>📥 Descargar modelo</Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -83,15 +85,15 @@ export default function OnboardingModal({
           <TouchableOpacity
             style={[
               s.continuarBtn,
-              instalados.length === 0 && s.continuarBtnDisabled,
+              hayModelos ? s.continuarBtnActive : s.continuarBtnDisabled,
             ]}
             onPress={onContinuar}
-            disabled={instalados.length === 0}>
+            disabled={!hayModelos}>
             <Text style={[
               s.continuarBtnText,
-              instalados.length === 0 && s.continuarBtnTextDisabled,
+              !hayModelos && s.continuarBtnTextDisabled,
             ]}>
-              {instalados.length > 0 ? 'Continuar a la aplicación →' : 'Descarga un modelo para continuar'}
+              {hayModelos ? 'Continuar a la aplicación →' : 'Descarga para continuar'}
             </Text>
           </TouchableOpacity>
         </View>

@@ -13,6 +13,7 @@ export default function GeminiModelSelector({
   insets,
   instalados,
   modelNombre,
+  isAIConnected,
   descargandoId,
   progresoDescarga,
   cargandoPath,
@@ -50,10 +51,14 @@ export default function GeminiModelSelector({
             {CURATED_MODELS.map(m => {
               const archivoPath = modelDir + '/' + m.archivo;
               const inst = instalados.find(f => f.path === archivoPath || f.nombre === m.archivo);
-              const ctxExiste = !!store.getLlamaContext();
-              const esActivo = ctxExiste && (modelNombre.includes(m.nombre.split(' · ')[0]) || (inst && store.getModelPath() === inst.path));
+              const ctxExiste = isAIConnected || !!store.getLlamaContext();
+              const esActivo = ctxExiste && (
+                (inst && store.getModelPath() === inst.path) ||
+                (modelNombre && modelNombre.toLowerCase().includes(m.id.toLowerCase())) ||
+                (modelNombre && modelNombre.toLowerCase().includes(m.archivo.toLowerCase()))
+              );
               const bajando = descargandoId === m.id;
-              const cargando = cargandoPath === (inst?.path);
+              const cargando = cargandoPath && (cargandoPath === inst?.path || cargandoPath === archivoPath);
 
               return (
                 <View key={m.id} style={[s.geminiItem, esActivo && s.geminiItemActive]}>

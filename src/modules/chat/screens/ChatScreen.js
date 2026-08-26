@@ -1,6 +1,7 @@
 import React, {useState, useRef, useCallback, useEffect} from 'react';
 import {
   View, Text, StyleSheet, KeyboardAvoidingView, Platform, Keyboard, Image, Alert,
+  ActivityIndicator,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {initLlama, releaseAllLlama} from 'llama.rn';
@@ -34,6 +35,7 @@ export default function ChatScreen({navigation, route}) {
   const [generando, setGenerando] = useState(false);
   const [tokSeg, setTokSeg] = useState(null);
   const [modelNombre, setModelNombre] = useState('');
+  const [isAIConnected, setIsAIConnected] = useState(false);
   
   // Estado de modelos e instalación
   const [instalados, setInstalados] = useState([]);
@@ -87,115 +89,100 @@ export default function ChatScreen({navigation, route}) {
     await store.saveConfig(nuevo);
   }, []);
 
-  // Comprobación de integridad GGUF (cabecera mágica GGUF y peso mínimo)
-  const verificarIntegridadGGUF = useCallback(async (path) => {
-    try {
-      const info = await RNFS.stat(path);
-      if (info.size < 50 * 1024 * 1024) return false;
-      const header = await RNFS.read(path, 4, 0, 'ascii');
-      return header === 'GGUF';
-    } catch {
-      return false;
-    }
-  }, []);
-
-  // Escanear modelos instalados (limpiando automáticamente archivos truncados)
+  // Escanear modelos instalados
   const escanearModelos = useCallback(async () => {
     try {
       await RNFS.mkdir(modelDir);
       const files = await RNFS.readDir(modelDir);
-      const validos = [];
-      for (const f of files) {
-        if (f.name.endsWith('.gguf')) {
-          const ok = await verificarIntegridadGGUF(f.path);
-          if (!ok) {
-            await RNFS.unlink(f.path).catch(() => {});
-          } else {
-            validos.push({
-              nombre: f.name,
-              path: f.path,
-              size: (f.size / 1073741824).toFixed(2) + ' GB',
-            });
-          }
-        }
-      }
+      const validos = files
+        .filter(f => f.name.endsWith('.gguf'))
+        .map(f => ({
+          nombre: f.name,
+          path: f.path,
+          size: (f.size / 1073741824).toFixed(2) + ' GB',
+        }));
       setInstalados(validos);
       return validos;
     } catch {
       setInstalados([]);
       return [];
     }
-  }, [modelDir, verificarIntegridadGGUF]);
+  }, [modelDir]);
 
-  // Cargar modelo en memoria RAM con protección anti-bloqueos
+  // Cargar modelo en memoria RAM (Ejecución estrictamente secuencial y con telemetría)
   const cargarModelo = useCallback(async (path, tpl = 'chatml', nombre = '') => {
-    // Si el usuario intenta seleccionar DeepSeek en modo Debug, advertir antes de trabar la RAM
-    if (path.toLowerCase().includes('deepseek')) {
-      setCargandoPath(null);
-      setDescargandoId(null);
-      Alert.alert(
-        '⚠️ Modelo de Razonamiento Pesado',
-        'DeepSeek R1 requiere compilación Release para ejecutarse de forma fluida.\n\nEn modo Debug puede congelar la memoria RAM. Te recomendamos usar Qwen 2.5 (390 MB) o Qwen 1.5B.',
-      );
-      return false;
-    }
-
-    // Verificar existencia e integridad del archivo
-    const integro = await verificarIntegridadGGUF(path);
-    if (!integro) {
-      await RNFS.unlink(path).catch(() => {});
-      setCargandoPath(null);
-      Alert.alert('Archivo Corrupto o Incompleto', 'El modelo no superó la prueba de integridad GGUF y fue eliminado. Por favor vuelve a descargarlo.');
-      escanearModelos();
-      return false;
-    }
-
+    console.log('[VRUBI_LOG] 1. Iniciando carga de modelo:', path);
     setCargandoPath(path);
-    try {
-      await releaseAllLlama().catch(() => {});
+    setIsAIConnected(false);
 
-      const initPromise = initLlama({
+    try {
+      // 2. Liberar memoria anterior de forma segura y no bloqueante
+      const ctxPrevio = store.getLlamaContext();
+      if (ctxPrevio) {
+        console.log('[VRUBI_LOG] 2. Liberando contexto previo en RAM...');
+        try {
+          if (typeof ctxPrevio.release === 'function') {
+            await ctxPrevio.release();
+          } else {
+            await releaseAllLlama();
+          }
+        } catch (errRel) {
+          console.log('[VRUBI_LOG] Warning al liberar contexto previo:', errRel);
+        }
+        store.setLlamaContext(null);
+      } else {
+        console.log('[VRUBI_LOG] 2. No había contexto previo cargado. Omitiendo releaseAllLlama.');
+      }
+
+      const cfg = await store.getConfig();
+      const finalCtxSize = cfg.contextSize || 2048;
+      console.log('[VRUBI_LOG] 3. Parámetros initLlama:', {
+        model: path,
+        n_ctx: finalCtxSize,
+        n_threads: 4,
+        n_batch: 512,
+      });
+
+      console.log('[VRUBI_LOG] 4. Llamando a initLlama nativo C++...');
+      const ctx = await initLlama({
         model: path,
         use_mlock: false,
-        n_ctx: 512,
-        n_threads: 2,
-        n_batch: 128,
+        n_ctx: finalCtxSize,
+        n_threads: 4,
+        n_batch: 512,
         n_gpu_layers: 0,
       });
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Pausado por superar 5s.')), 5000)
-      );
-
-      const ctx = await Promise.race([initPromise, timeoutPromise]);
+      console.log('[VRUBI_LOG] 5. Resultado initLlama ctx recibido:', !!ctx);
+      if (!ctx) {
+        throw new Error('initLlama devolvió un contexto nulo o no instanciado.');
+      }
 
       store.setLlamaContext(ctx);
       store.setModelPath(path);
       const finalNombre = nombre || path.split('/').pop();
       store.setModelName(finalNombre);
       setModelNombre(finalNombre);
-      const cfg = await store.getConfig();
+
       await store.saveConfig({...cfg, lastModel: path, lastTemplate: tpl});
+
+      console.log('[VRUBI_LOG] 6. ¡Modelo cargado exitosamente en RAM!', finalNombre);
+      setIsAIConnected(true);
       setCargandoPath(null);
       return true;
     } catch (e) {
+      console.error('[VRUBI_LOG] ERROR CRÍTICO al cargar modelo:', e);
       setCargandoPath(null);
       setDescargandoId(null);
-      await releaseAllLlama().catch(() => {});
+      setIsAIConnected(false);
       store.setLlamaContext(null);
-      store.setModelName('');
-      setModelNombre('');
-
-      const cfg = await store.getConfig();
-      await store.saveConfig({...cfg, lastModel: null});
-
       Alert.alert(
-        '⏱ Carga pausada automáticamente',
-        'La carga se detuvo por superar los 5 segundos de espera.\n\nTe sugerimos usar "Qwen 2.5 (390 MB)" que carga instantáneamente.',
+        'Diagnóstico de Carga (Error Nativo)',
+        `Ruta: ${path}\n\nDetalle del error:\n${e?.message || String(e)}`,
       );
       return false;
     }
-  }, [escanearModelos, verificarIntegridadGGUF]);
+  }, []);
 
   // Descargar modelo
   const descargarModelo = useCallback(async (m) => {
@@ -205,15 +192,10 @@ export default function ChatScreen({navigation, route}) {
     try {
       const existe = await RNFS.exists(destino);
       if (existe) {
-        const esBueno = await verificarIntegridadGGUF(destino);
-        if (esBueno) {
-          setDescargandoId(null);
-          await cargarModelo(destino, m.template, m.nombre);
-          await escanearModelos();
-          return;
-        } else {
-          await RNFS.unlink(destino).catch(() => {});
-        }
+        setDescargandoId(null);
+        await cargarModelo(destino, m.template, m.nombre);
+        await escanearModelos();
+        return;
       }
       const dl = RNFS.downloadFile({
         fromUrl: m.url,
@@ -222,18 +204,8 @@ export default function ChatScreen({navigation, route}) {
         progressDivider: 1,
         background: true,
       });
-      const res = await dl.promise;
+      await dl.promise;
       setDescargandoId(null);
-
-      // Comprobación rigurosa post-descarga
-      const integro = await verificarIntegridadGGUF(destino);
-      if (!integro || res.statusCode !== 200) {
-        await RNFS.unlink(destino).catch(() => {});
-        Alert.alert('Descarga Corrupta', 'El modelo descargado no superó la verificación de cabecera GGUF. Inténtalo de nuevo.');
-        await escanearModelos();
-        return;
-      }
-
       await escanearModelos();
       await cargarModelo(destino, m.template, m.nombre);
     } catch (e) {
@@ -241,7 +213,7 @@ export default function ChatScreen({navigation, route}) {
       await RNFS.unlink(destino).catch(() => {});
       Alert.alert('Error de descarga', 'Verifica tu conexión a internet.\n\n' + String(e));
     }
-  }, [modelDir, cargarModelo, escanearModelos, verificarIntegridadGGUF]);
+  }, [modelDir, cargarModelo, escanearModelos]);
 
   // Eliminar modelo con modal emergente personalizado
   const pedirEliminarModelo = useCallback((path, nombre) => {
@@ -279,21 +251,53 @@ export default function ChatScreen({navigation, route}) {
     store.setModelPath(null);
     store.setModelName('');
     setModelNombre('');
+    setIsAIConnected(false);
     const cfg = await store.getConfig();
     await store.saveConfig({...cfg, lastModel: null});
   }, []);
 
-  // Inicialización limpia al abrir la app (Sin auto-carga pesada para máxima fluidez)
+  // Inicialización al abrir la app (Carga automática del último modelo)
   useEffect(() => {
     (async () => {
+      console.log('[VRUBI_LOG] -> Arranque de aplicación iniciado');
       cfgRef.current = await store.getConfig();
       setModoReasoning(getModoActual(cfgRef.current));
-      await escanearModelos();
+      
+      const lista = await escanearModelos();
+      console.log('[VRUBI_LOG] -> Modelos encontrados en disco:', lista.map(f => f.nombre));
       const ctxActual = store.getLlamaContext();
+      
       if (ctxActual) {
+        console.log('[VRUBI_LOG] -> Ya existe contexto en memoria:', store.getModelName());
         setModelNombre(store.getModelName() || '');
+        setIsAIConnected(true);
       } else {
-        setModelNombre('Conectar IA');
+        // Cargar automáticamente el último modelo guardado si existe
+        if (cfgRef.current?.lastModel) {
+          console.log('[VRUBI_LOG] -> Intentando auto-cargar lastModel:', cfgRef.current.lastModel);
+          const existe = await RNFS.exists(cfgRef.current.lastModel);
+          if (existe) {
+            await cargarModelo(cfgRef.current.lastModel, cfgRef.current.lastTemplate || 'chatml');
+          } else {
+            console.log('[VRUBI_LOG] -> lastModel guardado ya no existe físicamente en disco');
+            setModelNombre('Conectar IA');
+            setIsAIConnected(false);
+          }
+        } else if (lista && lista.length > 0) {
+          console.log('[VRUBI_LOG] -> Auto-cargando primer modelo de la lista:', lista[0].nombre);
+          const listaSegura = lista.filter(f => !f.nombre.toLowerCase().includes('deepseek'));
+          if (listaSegura.length > 0) {
+            await cargarModelo(listaSegura[0].path, 'chatml', listaSegura[0].nombre);
+          } else {
+            setModelNombre('Conectar IA');
+            setIsAIConnected(false);
+          }
+        } else {
+          console.log('[VRUBI_LOG] -> No hay modelos en disco. Mostrando Onboarding');
+          setModelNombre('Conectar IA');
+          setIsAIConnected(false);
+          setShowOnboarding(true);
+        }
       }
     })();
 
@@ -305,7 +309,7 @@ export default function ChatScreen({navigation, route}) {
     return () => {
       store.onChatsCleared = null;
     };
-  }, [escanearModelos, cargarModelo]);
+  }, []);
 
   const scrollFin = useCallback(() => {
     setTimeout(() => listRef.current?.scrollToEnd({animated: true}), 60);
@@ -339,7 +343,13 @@ export default function ChatScreen({navigation, route}) {
 
     const cfg = cfgRef.current || {};
     const msgUser = {id: uid(), role: 'user', text: texto};
-    const msgAI = {id: uid(), role: 'assistant', text: '', loading: true};
+    const msgAI = {
+      id: uid(),
+      role: 'assistant',
+      text: '',
+      loading: true,
+      statusMsg: 'Pensando…',
+    };
 
     setInput('');
     setMensajes(prev => [...prev, msgUser, msgAI]);
@@ -353,12 +363,21 @@ export default function ChatScreen({navigation, route}) {
     if (intent === 'analizar_codigo') sysExtra = ' Cuando analices código, identifica exactamente el error y propón la corrección.';
 
     // Búsqueda Web en tiempo real (RAG)
-    if (busquedaWebActiva || searchService.necesitaBusquedaWeb(texto)) {
+    const requiereWeb = busquedaWebActiva || searchService.necesitaBusquedaWeb(texto);
+    if (requiereWeb) {
+      setMensajes(prev =>
+        prev.map(m => m.id === msgAI.id ? {...m, statusMsg: '🌐 Buscando en la web…'} : m)
+      );
       const resWeb = await searchService.buscarWeb(texto);
       if (resWeb) {
         sysExtra += `\n\nInformación Web Reciente:\n- ${resWeb}\n\nSintetiza la información web anterior para responder la consulta del usuario de forma precisa y clara.`;
       }
     }
+
+    // Fase de preparación e inferencia del modelo
+    setMensajes(prev =>
+      prev.map(m => m.id === msgAI.id ? {...m, statusMsg: '🧠 Pensando…'} : m)
+    );
 
     const histPrev = mensajes.filter(m => !m.loading);
     const baseSystemPrompt = gemActiva ? gemActiva.systemPrompt : (cfg.systemPrompt || 'Eres Vrubi, asistente IA.');
@@ -369,20 +388,25 @@ export default function ChatScreen({navigation, route}) {
     let acumulado = '';
     let toks = 0;
     const t0 = Date.now();
+    let ultimoRender = 0;
 
     try {
+      const tempActual = modoReasoning?.temperature ?? (cfg.temperature || 0.35);
+      const topPActual = modoReasoning?.top_p ?? 0.9;
+      const maxToksActual = modoReasoning?.maxTokens ?? (cfg.maxTokens || 512);
+
       await ctx.completion(
         {
           prompt,
-          n_predict: cfg.maxTokens || 512,
-          temperature: cfg.temperature || 0.7,
+          n_predict: maxToksActual,
+          temperature: tempActual,
+          top_p: topPActual,
           stop: stops,
-          penalty_repeat: 1.18,
-          penalty_frequency: 0.08,
-          penalty_present: 0.08,
-          repeat_last_n: 64,
+          penalty_repeat: 1.25,
+          penalty_frequency: 0.15,
+          penalty_present: 0.1,
+          repeat_last_n: 96,
           top_k: 40,
-          top_p: 0.95,
           emit_partial_completion: true,
         },
         data => {
@@ -392,24 +416,38 @@ export default function ChatScreen({navigation, route}) {
           }
           acumulado += data.token;
           toks++;
-          setMensajes(prev =>
-            prev.map(m => m.id === msgAI.id ? {...m, text: acumulado, loading: false} : m)
-          );
-          scrollFin();
+
+          // Actualización de tokens por segundo y texto en streaming fluido
+          const ahora = Date.now();
+          if (ahora - ultimoRender > 40 || data.token.includes('\n') || data.token.includes(' ')) {
+            ultimoRender = ahora;
+            setMensajes(prev =>
+              prev.map(m => m.id === msgAI.id ? {...m, text: acumulado, loading: false} : m)
+            );
+            scrollFin();
+          }
         },
       );
     } catch {
-      setMensajes(prev =>
-        prev.map(m => m.id === msgAI.id ? {...m, text: 'Error al generar respuesta.', loading: false} : m)
-      );
+      if (!stopRef.current) {
+        setMensajes(prev =>
+          prev.map(m => m.id === msgAI.id ? {...m, text: 'Error al generar respuesta.', loading: false} : m)
+        );
+      }
     }
+
+    // Render final garantizado
+    setMensajes(prev =>
+      prev.map(m => m.id === msgAI.id ? {...m, text: acumulado, loading: false} : m)
+    );
+    scrollFin();
 
     const secs = (Date.now() - t0) / 1000;
     if (toks > 0 && secs > 0) setTokSeg(Math.round(toks / secs));
     setGenerando(false);
 
     store.saveChat(chatId, [...mensajes, msgUser, {id: msgAI.id, role: 'assistant', text: acumulado}]);
-  }, [input, generando, mensajes, chatId, scrollFin, template, instalados.length]);
+  }, [input, generando, mensajes, chatId, scrollFin, template, instalados.length, busquedaWebActiva, gemActiva]);
 
   const renderItem = useCallback(({item}) => {
     const esUser = item.role === 'user';
@@ -420,10 +458,9 @@ export default function ChatScreen({navigation, route}) {
         )}
         <View style={[styles.burbuja, esUser ? styles.burbujaUser : styles.burbujaAI]}>
           {item.loading ? (
-            <View style={styles.dots}>
-              <Text style={styles.dot}>●</Text>
-              <Text style={[styles.dot, {opacity: 0.6}]}>●</Text>
-              <Text style={[styles.dot, {opacity: 0.3}]}>●</Text>
+            <View style={styles.loadingStatusWrap}>
+              <ActivityIndicator color={colors.accent} size="small" style={{transform: [{scale: 0.8}]}} />
+              <Text style={styles.statusMsgText}>{item.statusMsg || 'Pensando…'}</Text>
             </View>
           ) : (
             <Text style={[styles.texto, esUser && styles.textoUser]}>{item.text}</Text>
@@ -434,13 +471,13 @@ export default function ChatScreen({navigation, route}) {
   }, []);
 
   const handleContinuarOnboarding = useCallback(async () => {
-    if (instalados.length === 0) return;
     setShowOnboarding(false);
+    const lista = await escanearModelos();
     const ctx = store.getLlamaContext();
-    if (!ctx && instalados.length > 0) {
-      cargarModelo(instalados[0].path, 'chatml', instalados[0].nombre);
+    if (!ctx && lista.length > 0) {
+      await cargarModelo(lista[0].path, 'chatml', lista[0].nombre);
     }
-  }, [instalados, cargarModelo]);
+  }, [escanearModelos, cargarModelo]);
 
   return (
     <View style={styles.root}>
@@ -448,6 +485,7 @@ export default function ChatScreen({navigation, route}) {
       <ChatHeader
         insets={insets}
         modelNombre={modelNombre}
+        isAIConnected={isAIConnected || (!!modelNombre && !modelNombre.includes('Conectar'))}
         modoReasoning={modoReasoning}
         gemActiva={gemActiva}
         onOpenSideMenu={() => setShowSideMenu(true)}
@@ -462,7 +500,7 @@ export default function ChatScreen({navigation, route}) {
       <KeyboardAvoidingView
         style={{flex: 1}}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'android' ? 18 : 0}>
+        keyboardVerticalOffset={0}>
 
         {/* Mensajes o Bienvenida Estilo Gemini */}
         <MessageList
@@ -509,6 +547,7 @@ export default function ChatScreen({navigation, route}) {
         insets={insets}
         instalados={instalados}
         modelNombre={modelNombre}
+        isAIConnected={isAIConnected}
         descargandoId={descargandoId}
         progresoDescarga={progresoDescarga}
         cargandoPath={cargandoPath}
@@ -588,4 +627,15 @@ const styles = StyleSheet.create({
   dots: {flexDirection: 'row', gap: 4, padding: 2},
   dot: {fontSize: 9, color: colors.accent},
   tokInfo: {textAlign: 'center', fontSize: 11, color: colors.textMuted, paddingVertical: 3},
+  loadingStatusWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  statusMsgText: {
+    fontSize: 13,
+    color: '#818CF8',
+    ...fonts.semibold,
+  },
 });

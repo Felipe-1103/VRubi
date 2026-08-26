@@ -68,8 +68,8 @@ export default function MessageList({
       contentContainerStyle={styles.lista}
       onContentSizeChange={scrollFin}
       showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="always"
+      keyboardDismissMode="none"
     />
   );
 }
@@ -77,7 +77,8 @@ export default function MessageList({
 const styles = StyleSheet.create({
   lista: {
     paddingHorizontal: 14,
-    paddingVertical: 16,
+    paddingTop: 16,
+    paddingBottom: 32,
     gap: 14,
   },
   bienvenidaScroll: {

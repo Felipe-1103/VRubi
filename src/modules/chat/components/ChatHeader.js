@@ -7,6 +7,7 @@ const LOGO = require('../../../assets/logo2.jpg');
 export default function ChatHeader({
   insets,
   modelNombre,
+  isAIConnected,
   modoReasoning,
   gemActiva,
   onOpenSideMenu,
@@ -30,7 +31,7 @@ export default function ChatHeader({
           activeOpacity={0.7}>
           <View style={styles.headerModelPill}>
             <Text style={styles.headerModelStatus}>
-              {modelNombre && !modelNombre.includes('Conectar') ? '🟢' : '🔴'}
+              {isAIConnected ? '🟢' : '🔴'}
             </Text>
             {!gemActiva && (
               <Text style={styles.headerModelName} numberOfLines={2}>

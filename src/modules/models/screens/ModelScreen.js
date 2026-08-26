@@ -81,144 +81,86 @@ export default function ModelScreen({navigation}) {
   const [modeloParaEliminar, setModeloParaEliminar] = useState(null);
   const modelDir = RNFS.DocumentDirectoryPath + '/vrubi_models';
 
-  // Comprobación de integridad GGUF
-  const verificarIntegridadGGUF = useCallback(async (path) => {
-    try {
-      const info = await RNFS.stat(path);
-      if (info.size < 50 * 1024 * 1024) return false;
-      const header = await RNFS.read(path, 4, 0, 'ascii');
-      return header === 'GGUF';
-    } catch {
-      return false;
-    }
-  }, []);
-
   const escanear = useCallback(async () => {
     try {
       await RNFS.mkdir(modelDir);
       const files = await RNFS.readDir(modelDir);
-      const validos = [];
-      for (const f of files) {
-        if (f.name.endsWith('.gguf')) {
-          const ok = await verificarIntegridadGGUF(f.path);
-          if (!ok) {
-            await RNFS.unlink(f.path).catch(() => {});
-          } else {
-            validos.push({
-              nombre: f.name,
-              path: f.path,
-              size: (f.size / 1073741824).toFixed(2) + ' GB',
-            });
-          }
-        }
-      }
-      setInstalados(validos);
+      setInstalados(
+        files
+          .filter(f => f.name.endsWith('.gguf'))
+          .map(f => ({
+            nombre: f.name,
+            path: f.path,
+            size: (f.size / 1073741824).toFixed(2) + ' GB',
+          })),
+      );
     } catch {}
-  }, [modelDir, verificarIntegridadGGUF]);
+  }, [modelDir]);
 
-  useEffect(() => { escanear(); }, [escanear]);
+  useEffect(() => {
+    escanear();
+  }, [escanear]);
 
-  const cargar = useCallback(async (path, template = 'chatml', nombre = '') => {
-    if (path.toLowerCase().includes('deepseek')) {
-      setCargando(null);
-      setDescargando(null);
-      Alert.alert(
-        '⚠️ Modelo de Razonamiento Pesado',
-        'DeepSeek R1 requiere compilación Release para ejecutarse de forma fluida.\n\nEn modo Debug puede congelar la memoria RAM. Te recomendamos usar Qwen 2.5 (390 MB) o Qwen 1.5B.',
-      );
-      return false;
-    }
+  const cargar = useCallback(
+    async (path, template = 'chatml', nombre = '') => {
+      setCargando(path);
+      try {
+        await releaseAllLlama();
+        const cfg = await store.getConfig();
+        const ctx = await initLlama({
+          model: path,
+          use_mlock: false,
+          n_ctx: cfg.contextSize || 2048,
+          n_threads: 4,
+          n_batch: 512,
+          n_gpu_layers: 0,
+        });
 
-    const integro = await verificarIntegridadGGUF(path);
-    if (!integro) {
-      await RNFS.unlink(path).catch(() => {});
-      setCargando(null);
-      Alert.alert('Archivo Corrupto o Incompleto', 'El modelo no superó la prueba de integridad GGUF y fue eliminado. Por favor vuelve a descargarlo.');
-      escanear();
-      return false;
-    }
+        store.setLlamaContext(ctx);
+        store.setModelPath(path);
+        store.setModelName(nombre || path.split('/').pop());
+        await store.saveConfig({...cfg, lastModel: path, lastTemplate: template});
+        setCargando(null);
+        navigation.replace('Chat', {template});
+      } catch (e) {
+        setCargando(null);
+        Alert.alert('Error al cargar', 'Poca RAM o modelo incompatible.\n\n' + String(e));
+      }
+    },
+    [navigation],
+  );
 
-    setCargando(path);
-    try {
-      await releaseAllLlama().catch(() => {});
-
-      const initPromise = initLlama({
-        model: path,
-        use_mlock: false,
-        n_ctx: 512,
-        n_threads: 2,
-        n_batch: 128,
-        n_gpu_layers: 0,
-      });
-
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Pausado por superar 5s.')), 5000)
-      );
-
-      const ctx = await Promise.race([initPromise, timeoutPromise]);
-
-      store.setLlamaContext(ctx);
-      store.setModelPath(path);
-      store.setModelName(nombre || path.split('/').pop());
-      const cfg = await store.getConfig();
-      await store.saveConfig({...cfg, lastModel: path, lastTemplate: template});
-      setCargando(null);
-      navigation.replace('Chat', {template});
-    } catch (e) {
-      setCargando(null);
-      await releaseAllLlama().catch(() => {});
-      store.setLlamaContext(null);
-      store.setModelName('');
-
-      const cfg = await store.getConfig();
-      await store.saveConfig({...cfg, lastModel: null});
-
-      Alert.alert('⏱ Carga pausada automáticamente', 'La carga se detuvo por superar los 5 segundos de espera.\n\nTe sugerimos probar "Qwen 2.5 (390 MB)".');
-    }
-  }, [navigation, escanear, verificarIntegridadGGUF]);
-
-  const descargar = useCallback(async (modelo) => {
-    const destino = modelDir + '/' + modelo.archivo;
-    setDescargando(modelo.id);
-    setProgreso(0);
-    try {
-      const existe = await RNFS.exists(destino);
-      if (existe) {
-        const esBueno = await verificarIntegridadGGUF(destino);
-        if (esBueno) {
+  const descargar = useCallback(
+    async modelo => {
+      const destino = modelDir + '/' + modelo.archivo;
+      setDescargando(modelo.id);
+      setProgreso(0);
+      try {
+        const existe = await RNFS.exists(destino);
+        if (existe) {
           setDescargando(null);
           await cargar(destino, modelo.template, modelo.nombre);
           return;
-        } else {
-          await RNFS.unlink(destino).catch(() => {});
         }
-      }
-      const dl = RNFS.downloadFile({
-        fromUrl: modelo.url,
-        toFile: destino,
-        progress: r => setProgreso(r.bytesWritten / r.contentLength),
-        progressDivider: 1,
-        background: true,
-      });
-      const res = await dl.promise;
-      setDescargando(null);
-
-      const integro = await verificarIntegridadGGUF(destino);
-      if (!integro || res.statusCode !== 200) {
-        await RNFS.unlink(destino).catch(() => {});
-        Alert.alert('Descarga Corrupta', 'El modelo descargado no superó la verificación de cabecera GGUF. Inténtalo de nuevo.');
+        const dl = RNFS.downloadFile({
+          fromUrl: modelo.url,
+          toFile: destino,
+          progress: r => setProgreso(r.bytesWritten / r.contentLength),
+          progressDivider: 1,
+          background: true,
+        });
+        await dl.promise;
+        setDescargando(null);
         escanear();
-        return;
+        await cargar(destino, modelo.template, modelo.nombre);
+      } catch (e) {
+        setDescargando(null);
+        await RNFS.unlink(destino).catch(() => {});
+        Alert.alert('Error de descarga', 'Verifica tu conexión a internet.\n\n' + String(e));
       }
-
-      escanear();
-      await cargar(destino, modelo.template, modelo.nombre);
-    } catch (e) {
-      setDescargando(null);
-      await RNFS.unlink(destino).catch(() => {});
-      Alert.alert('Error de descarga', 'Verifica tu WiFi.\n\n' + String(e));
-    }
-  }, [modelDir, cargar, escanear, verificarIntegridadGGUF]);
+    },
+    [modelDir, cargar, escanear],
+  );
 
   const pedirEliminar = useCallback((path, nombre) => {
     setModeloParaEliminar({path, nombre});

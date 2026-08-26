@@ -7,16 +7,16 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "icon": "./src/assets/vrubi_logo.png",
+    "icon": "./src/assets/app_icon.png",
     "splash": {
-      "image": "./src/assets/vrubi_logo.png",
+      "image": "./src/assets/app_icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#0D0E12"
     },
     "android": {
       "package": "com.vrubi",
       "adaptiveIcon": {
-        "foregroundImage": "./src/assets/vrubi_logo.png",
+        "foregroundImage": "./src/assets/adaptive_foreground.png",
         "backgroundColor": "#0D0E12"
       }
     },
