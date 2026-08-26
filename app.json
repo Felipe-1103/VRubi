@@ -1,4 +1,36 @@
 {
   "name": "vrubi",
-  "displayName": "Vrubi"
+  "displayName": "Vrubi",
+  "expo": {
+    "name": "Vrubi",
+    "slug": "vrubi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./src/assets/vrubi_logo.png",
+    "splash": {
+      "image": "./src/assets/vrubi_logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0D0E12"
+    },
+    "android": {
+      "package": "com.vrubi",
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/vrubi_logo.png",
+        "backgroundColor": "#0D0E12"
+      }
+    },
+    "plugins": [
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-5539403001688047~2791278850"
+        }
+      ],
+      "expo-asset"
+    ]
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-5539403001688047~2791278850"
+  }
 }
